@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: Apache-2.0
+#![deny(unsafe_op_in_unsafe_fn)]
+use std::{panic::catch_unwind, ptr, slice};
+
+#[unsafe(no_mangle)]
+pub extern "C" fn sgx_abi_version() -> u32 {
+    1
+}
+
+fn nibble(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        _ => None,
+    }
+}
+
+fn decode(input: &[u8]) -> Option<[u8; 20]> {
+    let mut result = [0; 20];
+    for (out, pair) in result.iter_mut().zip(input.chunks_exact(2)) {
+        *out = (nibble(pair[0])? << 4) | nibble(pair[1])?;
+    }
+    Some(result)
+}
+
+/// Decode a canonical object name without retaining caller memory.
+///
+/// # Safety
+/// For valid lengths, non-null buffers must be readable (input) and writable
+/// (output) for their full declared sizes, disjoint, and live until return.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sgx_decode_oid_v1(
+    input: *const u8,
+    length: usize,
+    output: *mut u8,
+    capacity: usize,
+) -> i32 {
+    if input.is_null() || output.is_null() || length != 40 || capacity != 20 {
+        return 1;
+    }
+    catch_unwind(|| {
+        // SAFETY: The FFI contract supplies 40 readable bytes for this call.
+        let bytes = unsafe { slice::from_raw_parts(input, length) };
+        let Some(decoded) = decode(bytes) else {
+            return 1;
+        };
+        // SAFETY: The output holds 20 bytes and cannot overlap the local array.
+        unsafe { ptr::copy_nonoverlapping(decoded.as_ptr(), output, decoded.len()) };
+        0
+    })
+    .unwrap_or(2)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_invalid_buffers_without_writing() {
+        let input = [b'0'; 40];
+        let mut output = [0xaa; 20];
+        let (src, dst) = (input.as_ptr(), output.as_mut_ptr());
+        // SAFETY: Nulls are rejected. All other lengths fit the buffers.
+        unsafe {
+            assert_eq!(sgx_decode_oid_v1(ptr::null(), 40, dst, 20), 1);
+            assert_eq!(sgx_decode_oid_v1(src, 40, ptr::null_mut(), 20), 1);
+            assert_eq!(sgx_decode_oid_v1(src, 39, dst, 20), 1);
+            assert_eq!(sgx_decode_oid_v1(src, 40, dst, 19), 1);
+        }
+        assert_eq!(output, [0xaa; 20]);
+    }
+
+    #[test]
+    fn validates_the_entire_input_before_copying() {
+        let mut input = [b'f'; 40];
+        input[39] = 0;
+        let mut output = [0xaa; 20];
+        // SAFETY: Separate arrays with matching lengths.
+        let rc = unsafe { sgx_decode_oid_v1(input.as_ptr(), 40, output.as_mut_ptr(), 20) };
+        assert_eq!(rc, 1);
+        assert_eq!(output, [0xaa; 20]);
+    }
+}

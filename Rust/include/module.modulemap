@@ -1,0 +1,4 @@
+module CGitoxideBridge {
+    header "CGitoxideBridge.h"
+    export *
+}

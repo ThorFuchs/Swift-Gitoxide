@@ -60,3 +60,11 @@ fastlane/report.xml
 fastlane/Preview.html
 fastlane/screenshots/**/*.png
 fastlane/test_output
+
+# Local bridge builds
+/Rust/target/
+/Artifacts/*.artifactbundle/
+/Artifacts/*.zip
+/.swiftpm/
+/.build/
+/Examples/Consumer/.build/

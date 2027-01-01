@@ -146,6 +146,7 @@ def run(executable, env, git, git_env, fixture):
     before.kill()
     assert before.communicate(timeout=5) == ("", "")
     assert show_ref(interrupted) == base
+    assert call("read", interrupted, MAIN) == f"observed {base}"
     after = launch("hold-reply", interrupted, MAIN, base, first)
     try:
         # Git observes publication while stdout has no acknowledgement. The Swift

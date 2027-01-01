@@ -26,7 +26,7 @@ let tip = try GitRepository.mainTip(at: "/absolute/path/to/repository.git")
 print(tip)
 ```
 
-The path must name the bare directory itself and use symlink-free absolute components. The operation returns the recorded object ID. Callers need separate checks for object existence and ancestry. See the [standalone SwiftPM consumer](Examples/Consumer).
+The path must name the bare directory itself and use symlink-free absolute components. The operation returns the recorded object ID. Callers need separate checks for object existence and ancestry. The [pinned release consumer](Examples/Consumer/README.md) records the exact checkout, public signatures and observed errors.
 
 ## Design
 

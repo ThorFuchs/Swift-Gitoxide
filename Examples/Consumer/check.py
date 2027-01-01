@@ -11,6 +11,7 @@ import tempfile
 
 from generated_git import inventory, write_object
 from object_cases import run as run_object_cases
+from reference_cases import run as run_reference_cases
 
 
 CONFIG = b"[core]\n\trepositoryformatversion = 0\n\tbare = true\n"
@@ -174,6 +175,7 @@ def run(executable, root):
     print(f"SwiftGitoxide release consumer passed ({len(case_list)} fixture cases, "
           f"{len(environment_cases)} environment overrides, Git oracle and unchanged inventory)")
     run_object_cases(executable, env, git, git_env, fixture)
+    run_reference_cases(executable, env, git, git_env, fixture)
 
 
 if __name__ == "__main__":

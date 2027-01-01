@@ -29,6 +29,13 @@ public enum GitoxideError: Error, Equatable, Sendable {
     case invalidCandidate
     case invalidTreePage
     case cancelled
+    case invalidReferenceName
+    case referenceBusy
+    case referenceConflict
+    /// Publication was attempted and its result could not be established.
+    case referenceOutcomeUnknown
+    case alreadyExists(previous: GitObjectID)
+    case staleBase(actual: GitObjectID)
 }
 
 /// A canonical full-length SHA-1 object name. Parsing does not establish

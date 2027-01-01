@@ -57,7 +57,7 @@ pub unsafe extern "C" fn sgx_objects_v1(
         };
         let result = repository::open(path).and_then(|repo| {
             object_ops::run(
-                &mut Store::new(repo, is_cancelled),
+                &mut Store::new(&repo, is_cancelled),
                 operation,
                 Request::new(request),
             )

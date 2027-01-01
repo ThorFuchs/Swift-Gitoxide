@@ -43,6 +43,10 @@ pub(crate) enum Failure {
     InvalidCandidate = 22,
     InvalidTreePage = 23,
     Cancelled = 24,
+    InvalidReferenceName = 25,
+    ReferenceBusy = 26,
+    ReferenceConflict = 27,
+    ReferenceOutcomeUnknown = 28,
 }
 
 impl From<Errno> for Failure {
@@ -75,8 +79,8 @@ pub(crate) fn main_tip(path: &[u8]) -> Result<[u8; 20], Failure> {
 }
 
 pub(crate) struct BareRepository {
-    root: OwnedFd,
-    refs: OwnedFd,
+    pub(crate) root: OwnedFd,
+    pub(crate) refs: OwnedFd,
     pub(crate) objects: OwnedFd,
     pub(crate) pack: Option<OwnedFd>,
 }
@@ -217,7 +221,7 @@ fn validate_config(bytes: &[u8]) -> Result<(), Failure> {
     }
 }
 
-fn loose_target(name: &str, data: &[u8]) -> Result<Target, Failure> {
+pub(crate) fn loose_target(name: &str, data: &[u8]) -> Result<Target, Failure> {
     let line = data
         .strip_suffix(b"\r\n")
         .or_else(|| data.strip_suffix(b"\n"))
@@ -260,7 +264,7 @@ fn sha1_bytes(id: ObjectId) -> Result<[u8; 20], Failure> {
         .map_err(|_| Failure::UnsupportedObjectFormat)
 }
 
-fn entry(dir: &OwnedFd, name: &OsStr) -> Result<Option<Stat>, Failure> {
+pub(crate) fn entry(dir: &OwnedFd, name: &OsStr) -> Result<Option<Stat>, Failure> {
     match statat(dir, name, AtFlags::SYMLINK_NOFOLLOW) {
         Ok(stat) => Ok(Some(stat)),
         Err(Errno::NOENT) => Ok(None),
@@ -361,4 +365,12 @@ pub(crate) fn io_failure(error: std::io::Error) -> Failure {
     error
         .raw_os_error()
         .map_or(Failure::Io, |code| Errno::from_raw_os_error(code).into())
+}
+
+pub(crate) fn require_owned_directory(fd: &OwnedFd) -> Result<(), Failure> {
+    let stat = fstat(fd)?;
+    if stat.st_uid != rustix::process::geteuid().as_raw() || stat.st_mode & 0o022 != 0 {
+        return Err(Failure::AccessDenied);
+    }
+    Ok(())
 }

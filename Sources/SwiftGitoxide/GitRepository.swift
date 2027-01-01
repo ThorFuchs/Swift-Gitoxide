@@ -61,6 +61,10 @@ func checkRepositoryStatus(_ status: Int32) throws(GitoxideError) {
     case SGX_INVALID_CANDIDATE: throw .invalidCandidate
     case SGX_INVALID_TREE_PAGE: throw .invalidTreePage
     case SGX_CANCELLED: throw .cancelled
+    case SGX_INVALID_REFERENCE_NAME: throw .invalidReferenceName
+    case SGX_REFERENCE_BUSY: throw .referenceBusy
+    case SGX_REFERENCE_CONFLICT: throw .referenceConflict
+    case SGX_REFERENCE_OUTCOME_UNKNOWN: throw .referenceOutcomeUnknown
     default: throw .bridgeFailure
     }
 }

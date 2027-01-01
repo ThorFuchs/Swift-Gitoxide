@@ -2,7 +2,7 @@
 
 A Swift 6 package for local Git operations backed by a Rust static library.
 
-The public Swift module parses canonical Git object names, reads a local bare SHA-1 repository through Gitoxide, and builds immutable commit candidates. Build the host artifact locally from the pinned Rust sources.
+The public Swift module reads local bare SHA-1 repositories through Gitoxide, builds immutable commit candidates, and conditionally publishes a single direct branch. Build the host artifact locally from the pinned Rust sources.
 
 ## Run from a clean checkout
 
@@ -30,9 +30,11 @@ The path must name the bare directory itself and use symlink-free absolute compo
 
 GX02 reads object headers, commit metadata, paths and tree pages at explicit commit IDs. Candidate creation writes loose objects and returns an unattached commit ID. See the [object and candidate profile](Documentation/GX02.md).
 
+GX03 publishes an existing commit with `createOnly` or `compareAndSwap`. The caller must reconcile an unknown publication outcome before another mutation. See the [conditional publication profile](Documentation/GX03.md).
+
 ## Design
 
-The Swift target owns public value types and typed errors. A versioned C interface separates it from the Rust engine. The local profile starts with explicit bare repository reads. Later issues cover immutable candidate commits and conditional updates to a single direct reference.
+The Swift target owns public value types and typed errors. A versioned C interface separates it from the Rust engine. Explicit bare repository reads, immutable candidate creation, and conditional writes to a single direct reference have separate entry points.
 
 Read the [bridge blueprint](Documentation/Bridge.md), [contributor instructions](AGENTS.md) and [first session brief](Documentation/Start.md).
 

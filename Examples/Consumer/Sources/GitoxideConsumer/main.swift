@@ -23,6 +23,8 @@ let paths = CommandLine.arguments.dropFirst()
 precondition(!paths.isEmpty, "Pass one or more absolute bare repository paths")
 if paths.first == "--objects" {
     try await exerciseObjects(Array(paths.dropFirst()))
+} else if paths.first == "--refs" {
+    await exerciseReferences(Array(paths.dropFirst()))
 } else {
     for path in paths {
         async let concurrentTip = readMainTip(path)

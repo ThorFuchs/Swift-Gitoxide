@@ -10,11 +10,17 @@
 | Packaging | Build a static archive per target and publish only verified, checksum-pinned bundles. |
 | External consumer | Compile, link and execute against the same public product an application uses. |
 
-## Bootstrap contract
+## ABI v1
 
-The first call checks ABI version 1. A successful decode copies exactly 20 bytes from a validated 40-byte lowercase hexadecimal object name. Swift owns both buffers. Rust borrows them for a single call, with no escaping pointers or cross-language frees. Outputs remain unchanged on failure. Status 0 means success, 1 means invalid input and 2 means internal failure. An unknown status maps to a typed Swift error.
+Calls check ABI version 1. The repository call also checks the `SGX_FEATURE_BARE_MAIN_TIP` bit from `sgx_bridge_features_v1`. The version stays at 1 for the additive entry points. SwiftPM clients that reference the new symbols need a bridge built with the new header and archive.
 
-The ABI header is in [Rust/include](../Rust/include). Every future function that can panic needs an unwind boundary and a documented error mapping. Catching a panic cannot recover an invalid pointer, an abort or exhaustion. Keep allocations bounded, reject invalid sizes before access, and define an explicit release operation before introducing any Rust-owned result buffer. Never assume a thread-local repository handle stays on one thread across a Swift suspension.
+A successful decode copies exactly 20 bytes from a validated 40-byte lowercase hexadecimal object name. The main-tip call copies exactly 20 bytes from the direct `refs/heads/main` target. Swift owns both buffers and Rust borrows them for one synchronous call. Outputs stay untouched on failure. The [ABI header](../Rust/include/CGitoxideBridge.h) defines the stable status codes. The Swift API maps known statuses to `GitoxideError` and other statuses to `bridgeFailure`.
+
+Every future function that can panic needs an unwind boundary and a documented error mapping. Catching a panic cannot recover an invalid pointer, an abort or exhaustion. Keep allocations bounded, reject invalid sizes before access, and define an explicit release operation before introducing any Rust-owned result buffer. Never assume a thread-local repository handle stays on one thread across a Swift suspension.
+
+## GX01 read path
+
+Rust walks the exact absolute directory one component at a time with descriptor-relative opens and no symlink following. It checks repository layout and feeds bounded file contents to the Gitoxide config and reference parsers. The config parser uses its no-include entry point. The reference parser reads the named record directly, with loose storage taking precedence over packed storage. Filesystem resolution stays in the bridge, so Gitoxide's path-based repository open, object database and replacement machinery are outside this call. No repository handle or borrowed buffer crosses a Swift suspension. See the [qualified profile and GX02 handoff](GX01.md).
 
 ## Git contract to qualify
 
@@ -23,7 +29,7 @@ The ABI header is in [Rust/include](../Rust/include). Every future function that
 3. Build the tree and candidate commit without publishing a ref. Supply identity and time explicitly. The protected update advances a single existing direct ref from an exact expected object ID.
 4. Distinguish a missing ref, stale value, busy lock, duplicate creation and an unknown write outcome. Reconcile ambiguous outcomes under the caller's authority. A group of files or an external database does not share the atomicity of a single ref update.
 
-The [gix-ref 0.70.0 implementation](https://github.com/GitoxideLabs/gitoxide/blob/df27410adf06a49413eb84b9d6bc0a633ff94b78/gix-ref/src/store/file/transaction/prepare.rs#L115-L168) accepts an identical target under MustNotExist. Check the [prior value carried by the transaction](https://github.com/GitoxideLabs/gitoxide/blob/df27410adf06a49413eb84b9d6bc0a633ff94b78/gix-ref/src/transaction/mod.rs) when implementing a strictly create-only API. A preflight lookup alone introduces a race. Re-test this behavior for each pin.
+The pinned gix-ref 0.70.0 `MustNotExist` transaction accepts an identical existing target and records that previous target. The GX01 Rust test exercises both the identical-target and differing-target cases in a synthetic bare repository. GX03 must classify any observed previous value as `alreadyExists` for strict create-only behavior. Resolve the decision within the transaction using the value observed under lock. A preflight lookup alone introduces a race. Re-test this behavior for each pin. [Transaction preparation](https://github.com/GitoxideLabs/gitoxide/blob/541b4db0a59644b617a8b706b83af23e0b17f7f3/gix-ref/src/store/file/transaction/prepare.rs#L115-L169), [previous value](https://github.com/GitoxideLabs/gitoxide/blob/541b4db0a59644b617a8b706b83af23e0b17f7f3/gix-ref/src/transaction/mod.rs#L90-L110).
 
 ## Repeatable packaging
 

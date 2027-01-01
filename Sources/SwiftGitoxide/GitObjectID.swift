@@ -6,6 +6,20 @@ public enum GitoxideError: Error, Equatable, Sendable {
     case incompatibleBridge
     case invalidObjectID
     case bridgeFailure
+    case invalidRepositoryPath
+    case repositoryNotFound
+    case notBareRepository
+    case pathRedirection
+    case accessDenied
+    case unsafeRepositoryConfiguration
+    case unsupportedObjectFormat
+    case referenceNotFound
+    case symbolicReference
+    case malformedReference
+    case resourceLimitExceeded
+    case environmentOverride
+    case repositoryIO
+    case unsupportedRepositoryFormat
 }
 
 /// A canonical full-length SHA-1 object name. Parsing does not establish
@@ -13,6 +27,10 @@ public enum GitoxideError: Error, Equatable, Sendable {
 public struct GitObjectID: Hashable, Sendable, CustomStringConvertible {
     /// Twenty bytes in Git order.
     public let bytes: [UInt8]
+
+    init(validatedBytes: [UInt8]) {
+        bytes = validatedBytes
+    }
 
     /// Accepts exactly 40 lowercase hexadecimal ASCII characters.
     public init(hex: String) throws {

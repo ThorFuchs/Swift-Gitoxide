@@ -8,4 +8,27 @@ do {
     _ = try GitObjectID(hex: hex.uppercased())
     fatalError("accepted noncanonical input")
 } catch GitoxideError.invalidObjectID {}
-print("SwiftGitoxide consumer passed (object names only)")
+
+private let mainTip: @Sendable (String) throws(GitoxideError) -> GitObjectID = GitRepository.mainTip(at:)
+
+private func readMainTip(_ path: String) -> Result<GitObjectID, GitoxideError> {
+    do {
+        return .success(try mainTip(path))
+    } catch {
+        return .failure(error)
+    }
+}
+
+let paths = CommandLine.arguments.dropFirst()
+precondition(!paths.isEmpty, "Pass one or more absolute bare repository paths")
+for path in paths {
+    async let concurrentTip = readMainTip(path)
+    let result = readMainTip(path)
+    guard await concurrentTip == result else { fatalError("fixture changed during read") }
+    switch result {
+    case .success(let tip):
+        print("tip \(tip)")
+    case .failure(let error):
+        print("error \(error)")
+    }
+}

@@ -103,6 +103,8 @@ def run(executable, root):
 
     case_list = [(path, f"tip {commit}") for path in (repository, packed_repo, loose_wins, inert)]
     case_list += [
+        ("relative.git", "error invalidRepositoryPath"),
+        ("/" + "é" * 2048, "error resourceLimitExceeded"),
         (absent, "error referenceNotFound"),
         (symbolic, "error symbolicReference"),
         (non_bare, "error notBareRepository"),

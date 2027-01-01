@@ -2,6 +2,11 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 use std::{panic::catch_unwind, ptr, slice};
 
+mod candidate;
+mod object_ffi;
+mod object_ops;
+mod object_store;
+mod object_wire;
 #[cfg(test)]
 mod ref_transaction_tests;
 mod repository;
@@ -63,7 +68,7 @@ pub unsafe extern "C" fn sgx_decode_oid_v1(
 
 #[unsafe(no_mangle)]
 pub extern "C" fn sgx_bridge_features_v1() -> u32 {
-    1
+    1 | 2
 }
 
 /// Read a direct main tip without retaining caller memory.

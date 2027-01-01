@@ -21,14 +21,18 @@ private func readMainTip(_ path: String) -> Result<GitObjectID, GitoxideError> {
 
 let paths = CommandLine.arguments.dropFirst()
 precondition(!paths.isEmpty, "Pass one or more absolute bare repository paths")
-for path in paths {
-    async let concurrentTip = readMainTip(path)
-    let result = readMainTip(path)
-    guard await concurrentTip == result else { fatalError("fixture changed during read") }
-    switch result {
-    case .success(let tip):
-        print("tip \(tip)")
-    case .failure(let error):
-        print("error \(error)")
+if paths.first == "--objects" {
+    try await exerciseObjects(Array(paths.dropFirst()))
+} else {
+    for path in paths {
+        async let concurrentTip = readMainTip(path)
+        let result = readMainTip(path)
+        guard await concurrentTip == result else { fatalError("fixture changed during read") }
+        switch result {
+        case .success(let tip):
+            print("tip \(tip)")
+        case .failure(let error):
+            print("error \(error)")
+        }
     }
 }

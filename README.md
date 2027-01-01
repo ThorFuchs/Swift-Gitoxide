@@ -2,7 +2,7 @@
 
 A Swift 6 package for local Git operations backed by a Rust static library.
 
-The public Swift module parses canonical Git object names and reads the direct `refs/heads/main` target of a local bare SHA-1 repository through Gitoxide. Build the host artifact locally from the pinned Rust sources.
+The public Swift module parses canonical Git object names, reads a local bare SHA-1 repository through Gitoxide, and builds immutable commit candidates. Build the host artifact locally from the pinned Rust sources.
 
 ## Run from a clean checkout
 
@@ -27,6 +27,8 @@ print(tip)
 ```
 
 The path must name the bare directory itself and use symlink-free absolute components. The operation returns the recorded object ID. Callers need separate checks for object existence and ancestry. The [pinned release consumer](Examples/Consumer/README.md) records the exact checkout, public signatures and observed errors.
+
+GX02 reads object headers, commit metadata, paths and tree pages at explicit commit IDs. Candidate creation writes loose objects and returns an unattached commit ID. See the [object and candidate profile](Documentation/GX02.md).
 
 ## Design
 

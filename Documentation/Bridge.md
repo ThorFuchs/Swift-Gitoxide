@@ -22,6 +22,10 @@ Every future function that can panic needs an unwind boundary and a documented e
 
 Rust walks the exact absolute directory one component at a time with descriptor-relative opens and no symlink following. It checks repository layout and feeds bounded file contents to the Gitoxide config and reference parsers. The config parser uses its no-include entry point. The reference parser reads the named record directly, with loose storage taking precedence over packed storage. Filesystem resolution stays in the bridge, so Gitoxide's path-based repository open, object database and replacement machinery are outside this call. No repository handle or borrowed buffer crosses a Swift suspension. See the [qualified profile and GX02 handoff](GX01.md).
 
+## GX02 object operations
+
+`SGX_FEATURE_LOCAL_OBJECTS` adds object and candidate calls under ABI v1. A call opens the same validated bare layout and keeps its object directory and optional pack directory descriptors until it returns. Gitoxide decodes bounded buffers from those descriptors and serializes candidate trees and commits. An explicit release function frees each Rust-owned response after Swift copies it. Cancellation is checked between bounded work units with a synchronous callback. The [GX02 profile](GX02.md) specifies limits, layout and publication boundaries.
+
 ## Git contract to qualify
 
 1. Open a validated bare directory explicitly and limit the configuration sources. Validate roots, alternate object stores, replacement refs, links and related repositories before accepting them. Disable external programs and implicit discovery. No global process configuration changes.

@@ -20,6 +20,15 @@ public enum GitoxideError: Error, Equatable, Sendable {
     case environmentOverride
     case repositoryIO
     case unsupportedRepositoryFormat
+    case invalidTreePath
+    case objectNotFound
+    case corruptObject
+    case pathNotFound
+    case unexpectedObjectType
+    case unsupportedTreeMode
+    case invalidCandidate
+    case invalidTreePage
+    case cancelled
 }
 
 /// A canonical full-length SHA-1 object name. Parsing does not establish

@@ -1,5 +1,7 @@
 # Pinned GX01 release consumer
 
+The [GX02 consumer pin](GX02.md) covers object reads and unpublished commit candidates.
+
 This SwiftPM executable imports `SwiftGitoxide` and validates the public read contract against synthetic bare repositories. The pin fixes both the consumer source and the library it builds, including `Rust/Cargo.lock`. The consumer uses a path dependency within that detached source checkout so the bridge can be built locally.
 
 On macOS arm64, use Swift 6.4.2, Rust 1.95.0, Make, Python 3.9 or newer and Git. The evidence run used Python 3.15.3 and Git 2.56.0. From a directory where you can create a checkout, run the following commands.

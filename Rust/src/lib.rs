@@ -17,7 +17,11 @@ fn nibble(byte: u8) -> Option<u8> {
 
 fn decode(input: &[u8]) -> Option<[u8; 20]> {
     let mut result = [0; 20];
-    for (out, pair) in result.iter_mut().zip(input.chunks_exact(2)) {
+    let (pairs, rest) = input.as_chunks::<2>();
+    if !rest.is_empty() || pairs.len() != result.len() {
+        return None;
+    }
+    for (out, pair) in result.iter_mut().zip(pairs) {
         *out = (nibble(pair[0])? << 4) | nibble(pair[1])?;
     }
     Some(result)

@@ -33,9 +33,16 @@ extern "C" {
 #define SGX_INVALID_CANDIDATE 22
 #define SGX_INVALID_TREE_PAGE 23
 #define SGX_CANCELLED 24
+#define SGX_INVALID_REFERENCE_NAME 25
+#define SGX_REFERENCE_BUSY 26
+#define SGX_REFERENCE_CONFLICT 27
+#define SGX_REFERENCE_OUTCOME_UNKNOWN 28
+#define SGX_REFERENCE_ALREADY_EXISTS 29
+#define SGX_STALE_BASE 30
 
 #define SGX_FEATURE_BARE_MAIN_TIP 1u
 #define SGX_FEATURE_LOCAL_OBJECTS 2u
+#define SGX_FEATURE_CONDITIONAL_REFERENCES 4u
 #define SGX_MAX_REPOSITORY_PATH_BYTES 4096
 
 uint32_t sgx_abi_version(void);
@@ -77,6 +84,22 @@ int32_t sgx_objects_v1(uint32_t operation, const uint8_t *path, size_t path_leng
 
 /* Release and clear a valid result returned by sgx_objects_v1. */
 void sgx_object_result_release_v1(sgx_object_result_v1 *result);
+
+#define SGX_REFERENCE_CREATE_ONLY 1u
+#define SGX_REFERENCE_COMPARE_AND_SWAP 2u
+#define SGX_REFERENCE_READ 3u
+#define SGX_MAX_REFERENCE_NAME_BYTES 1024u
+
+/* Path and request are borrowed, disjoint slices. Requests start with a
+ * big-endian u32 name length and the name bytes. Create appends the 20-byte
+ * target. Compare-and-swap appends the 20-byte expected ID and the target.
+ * Output must hold exactly 21 bytes. Success, already-exists and stale-base
+ * write a presence byte followed by the observed ID (all zero for absence).
+ * A read reports its current value. Other statuses leave output untouched.
+ * A cancellation callback is optional and is called only before publication. */
+int32_t sgx_reference_v1(uint32_t operation, const uint8_t *path, size_t path_length,
+                         const uint8_t *request, size_t request_length,
+                         uint8_t (*is_cancelled)(void), uint8_t *output, size_t capacity);
 #ifdef __cplusplus
 }
 #endif

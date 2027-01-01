@@ -40,8 +40,8 @@ pub(crate) struct Object {
     pub(crate) bytes: Vec<u8>,
 }
 
-pub(crate) struct Store {
-    repo: BareRepository,
+pub(crate) struct Store<'a> {
+    repo: &'a BareRepository,
     cancel: Cancel,
     remaining: usize,
     reads_remaining: usize,
@@ -54,8 +54,8 @@ struct PackIndex {
     index: pack::index::File<Vec<u8>>,
 }
 
-impl Store {
-    pub(crate) fn new(repo: BareRepository, cancel: Cancel) -> Self {
+impl<'a> Store<'a> {
+    pub(crate) fn new(repo: &'a BareRepository, cancel: Cancel) -> Self {
         Self {
             repo,
             cancel,
@@ -67,10 +67,7 @@ impl Store {
     }
 
     pub(crate) fn check_cancelled(&self) -> Result<(), Failure> {
-        if self.cancel.is_some_and(|check| check() != 0) {
-            return Err(Failure::Cancelled);
-        }
-        Ok(())
+        check_cancelled(self.cancel)
     }
 
     fn charge(&mut self, amount: usize) -> Result<(), Failure> {
@@ -390,7 +387,7 @@ struct Staging<'a> {
 
 impl<'a> Staging<'a> {
     fn new(objects: &'a OwnedFd) -> Result<Self, Failure> {
-        owned_directory(objects)?;
+        repository::require_owned_directory(objects)?;
         for _ in 0..32 {
             let sequence = STAGING_SEQUENCE.fetch_add(1, Ordering::Relaxed);
             let name = format!("sgx-tmp-{}-{sequence}", std::process::id());
@@ -398,7 +395,7 @@ impl<'a> Staging<'a> {
                 Ok(()) => {
                     let fd = repository::directory(objects, &name)?.ok_or(Failure::Io)?;
                     let stage = Self { objects, name, fd };
-                    owned_directory(&stage.fd)?;
+                    repository::require_owned_directory(&stage.fd)?;
                     return Ok(stage);
                 }
                 Err(Errno::EXIST) => continue,
@@ -421,7 +418,7 @@ impl<'a> Staging<'a> {
                 repository::directory(self.objects, prefix)?.ok_or(Failure::Io)?
             }
         };
-        owned_directory(&fanout)?;
+        repository::require_owned_directory(&fanout)?;
         let mode = Mode::from_raw_mode(0o444);
         let flags =
             OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
@@ -468,10 +465,9 @@ impl Drop for Staging<'_> {
     }
 }
 
-fn owned_directory(fd: &OwnedFd) -> Result<(), Failure> {
-    let stat = fs::fstat(fd)?;
-    if stat.st_uid != rustix::process::geteuid().as_raw() || stat.st_mode & 0o022 != 0 {
-        return Err(Failure::AccessDenied);
+pub(crate) fn check_cancelled(cancel: Cancel) -> Result<(), Failure> {
+    if cancel.is_some_and(|check| check() != 0) {
+        return Err(Failure::Cancelled);
     }
     Ok(())
 }

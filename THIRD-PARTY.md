@@ -32,3 +32,8 @@ On 2027-01-01, `cargo-audit 0.23.0` scanned the full lockfile against [RustSec a
 ```sh
 cargo audit --file Rust/Cargo.lock
 ```
+
+The [GX04 candidate builder](Documentation/GX04.md) copies the reviewed notice files
+for the active target graphs into each archive, along with Rust's standard-library
+copyright and license files. Each candidate also includes its per-target dependency
+inventory and an advisory report for the full lockfile.

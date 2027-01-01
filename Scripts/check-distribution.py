@@ -104,7 +104,7 @@ def clean_build(work, package, target, info, with_link_probe):
     require(not (package / "Rust").exists(), "Rust sources present in the consumer checkout")
     consumer = package / "Examples/Consumer"
     args = ("/usr/bin/swift", "build", "--package-path", consumer, "--scratch-path", work / f"swift-{target.arch}",
-            "--triple", target.swift + target.minimum, "--build-system", "native", "-c", "release")
+            "--triple", target.swift + target.minimum, "-c", "release")
     command(*args, "--product", "GitoxideConsumer", env=env, capture=False, cwd=consumer)
     executable = Path(command(*args, "--show-bin-path", env=env, cwd=consumer)) / "GitoxideConsumer"
     require(command("xcrun", "lipo", "-archs", executable, env=env) == target.arch, "unexpected consumer architecture")

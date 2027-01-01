@@ -43,6 +43,12 @@ The pinned gix-ref 0.70.0 `MustNotExist` transaction accepts an identical existi
 
 Use [Swift-Typst](https://github.com/ThorFuchs/Swift-Typst) as the example for separating platform bundles and [Swift-VectorKit](https://github.com/ThorFuchs/Swift-VectorKit) for Apple symbol isolation. Keep each project's artifact and ABI identifiers distinct.
 
-The bootstrap script builds one host slice, records the toolchain and hashes the lockfile, manifest, sources, headers and archive. Its local artifact bundle is replaceable. It is not a distributable multi-target package. GX04 requires per-target provenance, a clean consumer without Rust, platform and symbol inspection, third-party notices and checksums for the final archives. Qualify iOS and Linux independently. Repository I/O requires its own platform tests.
+The bootstrap script builds one host slice for source development. The [GX04
+distribution guide](GX04.md) records the separate candidate builder and clean SwiftPM
+consumer. Apple candidates prelink each slice with an export list derived from the
+C header. The bundle records per-target provenance, third-party notices and checksums.
+The runtime qualification is per platform.
 
-A later release manifest should resolve immutable verified binary assets by default. Keep a documented explicit local build path for contributors. Run the external consumer against both local and packaged variants before updating any release pin.
+A later release manifest should resolve immutable verified binary assets by default.
+Keep the explicit local build path for contributors and run the external consumer
+against both paths before updating the release pins.

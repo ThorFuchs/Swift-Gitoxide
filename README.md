@@ -17,7 +17,7 @@ make check
 
 `make fetch` prepares the Cargo cache from `Rust/Cargo.lock`. `make check` runs Rust tests, builds the local SwiftPM artifact bundle, runs Swift Testing, executes a separate release-mode consumer and checks Rust formatting and lints. The Rust build and checks use `--locked --offline`.
 
-Run `make bridge` **before** opening in Xcode or invoking `swift test` directly. Rebuild the bridge after Rust or header changes. The artifact is generated locally and excluded from Git.
+Run `make bridge` **before** opening in Xcode or invoking `swift test` directly. Rebuild the bridge after Rust or header changes. The artifact is generated locally and excluded from Git. The [GX04 distribution guide](Documentation/GX04.md) covers building reproducible multi-target candidates and consuming them without Rust.
 
 ```swift
 import SwiftGitoxide

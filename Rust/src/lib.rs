@@ -2,6 +2,12 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 use std::{panic::catch_unwind, ptr, slice};
 
+#[cfg(test)]
+mod ref_transaction_tests;
+mod repository;
+
+const MAX_REPOSITORY_PATH_BYTES: usize = 4096;
+
 #[unsafe(no_mangle)]
 pub extern "C" fn sgx_abi_version() -> u32 {
     1
@@ -55,6 +61,43 @@ pub unsafe extern "C" fn sgx_decode_oid_v1(
     .unwrap_or(2)
 }
 
+#[unsafe(no_mangle)]
+pub extern "C" fn sgx_bridge_features_v1() -> u32 {
+    1
+}
+
+/// Read a direct main tip without retaining caller memory.
+///
+/// # Safety
+/// For valid lengths, non-null buffers must be readable (path) and writable
+/// (output) for their full declared sizes, disjoint, and live until return.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sgx_bare_main_tip_v1(
+    path: *const u8,
+    length: usize,
+    output: *mut u8,
+    capacity: usize,
+) -> i32 {
+    if path.is_null() || output.is_null() || length == 0 || capacity != 20 {
+        return 1;
+    }
+    if length > MAX_REPOSITORY_PATH_BYTES {
+        return repository::Failure::ResourceLimit as i32;
+    }
+    catch_unwind(|| {
+        // SAFETY: The FFI contract supplies length readable bytes for this call.
+        let path = unsafe { slice::from_raw_parts(path, length) };
+        let oid = match repository::main_tip(path) {
+            Ok(oid) => oid,
+            Err(error) => return error as i32,
+        };
+        // SAFETY: The output holds 20 bytes and cannot overlap the local array.
+        unsafe { ptr::copy_nonoverlapping(oid.as_ptr(), output, oid.len()) };
+        0
+    })
+    .unwrap_or(2)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -82,6 +125,30 @@ mod tests {
         // SAFETY: Separate arrays with matching lengths.
         let rc = unsafe { sgx_decode_oid_v1(input.as_ptr(), 40, output.as_mut_ptr(), 20) };
         assert_eq!(rc, 1);
+        assert_eq!(output, [0xaa; 20]);
+    }
+
+    #[test]
+    fn repository_errors_leave_output_untouched() {
+        let path = b"relative.git";
+        let oversized = [b'/'; MAX_REPOSITORY_PATH_BYTES + 1];
+        let mut output = [0xaa; 20];
+        let (src, dst) = (path.as_ptr(), output.as_mut_ptr());
+        // SAFETY: Nulls are rejected and lengths fit separate live buffers.
+        unsafe {
+            assert_eq!(sgx_bare_main_tip_v1(ptr::null(), path.len(), dst, 20), 1);
+            assert_eq!(
+                sgx_bare_main_tip_v1(src, path.len(), ptr::null_mut(), 20),
+                1
+            );
+            assert_eq!(sgx_bare_main_tip_v1(src, 0, dst, 20), 1);
+            assert_eq!(sgx_bare_main_tip_v1(src, path.len(), dst, 19), 1);
+            assert_eq!(
+                sgx_bare_main_tip_v1(oversized.as_ptr(), oversized.len(), dst, 20),
+                repository::Failure::ResourceLimit as i32
+            );
+            assert_eq!(sgx_bare_main_tip_v1(src, path.len(), dst, 20), 1);
+        }
         assert_eq!(output, [0xaa; 20]);
     }
 }

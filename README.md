@@ -2,32 +2,35 @@
 
 A Swift 6 package for local Git operations backed by a Rust static library.
 
-**Bootstrap stage.** Today the public Swift module parses canonical Git object names through the compiled Rust bridge. Repository access starts in [GX01](https://github.com/ThorFuchs/Swift-Gitoxide/issues/1). This snapshot has no gix dependency and ships no prebuilt releases.
+The public Swift module parses canonical Git object names and reads the direct `refs/heads/main` target of a local bare SHA-1 repository through Gitoxide. Build the host artifact locally from the pinned Rust sources.
 
 ## Run from a clean checkout
 
-Use Swift 6.4, Rust 1.94 or newer (Cargo, rustfmt and Clippy), Python 3 and Make. The initial local build was exercised on Apple Silicon. The manifest uses Swift tools 6.2. Older compiler compatibility and additional platform slices need separate qualification.
+Use Swift 6.4, Rust 1.95.0 (Cargo, rustfmt and Clippy), Python 3.9 or newer, Make and Git for the test oracle. The manifest declares Swift tools 6.2. See the [GX01 qualification record](Documentation/GX01.md) for tested versions and platforms.
 
 ```sh
+rustup toolchain install 1.95.0 --profile minimal --component rustfmt --component clippy
+export PATH="$(dirname "$(rustup which --toolchain 1.95.0 cargo)"):$PATH"
+make fetch
 make check
 ```
 
-This runs the Rust tests, builds the local SwiftPM artifact bundle, runs Swift Testing, executes a separate release-mode consumer and checks Rust formatting and lints. The bootstrap has zero third-party Cargo dependencies and works offline with the toolchains installed.
+`make fetch` prepares the Cargo cache from `Rust/Cargo.lock`. `make check` runs Rust tests, builds the local SwiftPM artifact bundle, runs Swift Testing, executes a separate release-mode consumer and checks Rust formatting and lints. The Rust build and checks use `--locked --offline`.
 
 Run `make bridge` **before** opening in Xcode or invoking `swift test` directly. Rebuild the bridge after Rust or header changes. The artifact is generated locally and excluded from Git.
 
 ```swift
 import SwiftGitoxide
 
-let id = try GitObjectID(hex: "0123456789abcdef0123456789abcdef01234567")
-print(id.description)
+let tip = try GitRepository.mainTip(at: "/absolute/path/to/repository.git")
+print(tip)
 ```
 
-A parsed name says nothing about object existence, ancestry or access rights. See the [standalone SwiftPM consumer](Examples/Consumer).
+The path must name the bare directory itself and use symlink-free absolute components. The operation returns the recorded object ID. Callers need separate checks for object existence and ancestry. See the [standalone SwiftPM consumer](Examples/Consumer).
 
 ## Design
 
-The Swift target owns public value types and typed errors. A narrow, versioned C interface separates it from Rust and, in GX01, from Gitoxide. No Rust types cross this interface. The local profile starts with explicit bare repositories, immutable candidate commits and conditional updates to a single direct reference.
+The Swift target owns public value types and typed errors. A versioned C interface separates it from the Rust engine. The local profile starts with explicit bare repository reads. Later issues cover immutable candidate commits and conditional updates to a single direct reference.
 
 Read the [bridge blueprint](Documentation/Bridge.md), [contributor instructions](AGENTS.md) and [first session brief](Documentation/Start.md).
 

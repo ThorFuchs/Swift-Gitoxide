@@ -2,7 +2,7 @@
 name = "swift-gitoxide-bridge"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.94"
+rust-version = "1.95"
 license = "Apache-2.0"
 publish = false
 
@@ -11,7 +11,11 @@ name = "swift_gitoxide_bridge"
 crate-type = ["staticlib"]
 
 [dependencies]
-# GX01 adds the audited gix pin and raises the Rust floor.
+gix = { version = "=0.91.0", default-features = false, features = ["sha1"] }
+rustix = { version = "=1.1.7", default-features = false, features = ["fs", "std"] }
+
+[dev-dependencies]
+tempfile = { version = "=3.27.0", default-features = false, features = ["getrandom"] }
 
 [profile.release]
 panic = "unwind"

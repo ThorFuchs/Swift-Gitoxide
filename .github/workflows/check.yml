@@ -16,11 +16,18 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+      - name: Install pinned Rust toolchain
+        run: |
+          rustup toolchain install 1.95.0 --profile minimal --component rustfmt --component clippy
+          dirname "$(rustup which --toolchain 1.95.0 cargo)" >> "$GITHUB_PATH"
       - name: Show toolchains
         run: |
           swift --version
           rustc -Vv
           cargo --version
           python3 --version
+          git --version
+      - name: Fetch locked Rust sources
+        run: make fetch
       - name: Run bridge and external consumer checks
         run: make check

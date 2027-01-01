@@ -23,6 +23,7 @@ func exerciseObjects(_ arguments: [String]) async throws {
     let revision = try GitObjectID(hex: arguments[2])
     switch operation {
     case "reads": try checkReads(repo: repo, revision: revision)
+    case "snapshot": try paritySnapshot(repo: repo, revision: revision)
     case "rejected": await rejectedCandidates(repo: repo, revision: revision)
     case "candidate": try checkCandidates(repo: repo, revision: revision)
     case "header-error":

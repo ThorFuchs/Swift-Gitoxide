@@ -11,6 +11,7 @@ import tempfile
 
 from generated_git import inventory, write_object
 from object_cases import run as run_object_cases
+from parity_cases import run as run_parity_cases
 from reference_cases import run as run_reference_cases
 
 
@@ -176,6 +177,7 @@ def run(executable, root):
           f"{len(environment_cases)} environment overrides, Git oracle and unchanged inventory)")
     run_object_cases(executable, env, git, git_env, fixture)
     run_reference_cases(executable, env, git, git_env, fixture)
+    run_parity_cases(executable, env, git, git_env, fixture)
 
 
 if __name__ == "__main__":

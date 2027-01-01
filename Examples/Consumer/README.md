@@ -2,6 +2,7 @@
 
 The [GX02 consumer pin](GX02.md) covers object reads and unpublished commit candidates.
 The [GX03 consumer pin](GX03.md) covers create-only, exact-base publication and lost replies.
+The [GX05 parity suite](GX05.md) cross-checks both object and reference operations with Git CLI.
 
 This SwiftPM executable imports `SwiftGitoxide` and validates the public read contract against synthetic bare repositories. The pin fixes both the consumer source and the library it builds, including `Rust/Cargo.lock`. The consumer uses a path dependency within that detached source checkout so the bridge can be built locally.
 

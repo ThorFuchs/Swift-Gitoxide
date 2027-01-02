@@ -38,6 +38,8 @@ The Swift target owns public value types and typed errors. A versioned C interfa
 
 Read the [bridge blueprint](Documentation/Bridge.md), [contributor instructions](AGENTS.md) and [first session brief](Documentation/Start.md).
 
+Run the [GX06 repository read benchmark](Documentation/GX06.md) to compare validated release-consumer reads on repeatable synthetic fixtures.
+
 ## Qualification plan
 
 | Issue | Deliverable |

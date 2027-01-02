@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 
+from benchmark import smoke as run_benchmark_smoke
 from generated_git import inventory, write_object
 from object_cases import run as run_object_cases
 from parity_cases import run as run_parity_cases
@@ -178,6 +179,7 @@ def run(executable, root):
     run_object_cases(executable, env, git, git_env, fixture)
     run_reference_cases(executable, env, git, git_env, fixture)
     run_parity_cases(executable, env, git, git_env, fixture)
+    run_benchmark_smoke(executable, git, root)
 
 
 if __name__ == "__main__":

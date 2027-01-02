@@ -17,7 +17,7 @@ import uuid
 HERE = Path(__file__).resolve().parent
 ENTITLEMENTS = HERE / "Support" / "SandboxReader.entitlements"
 EXECUTABLE = Path("Contents/MacOS/GX07Reader")
-ENVIRONMENT = {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LC_ALL": "C"}
+ENVIRONMENT = {"PATH": "", "LC_ALL": "C"}
 
 
 def make_repository(parent):

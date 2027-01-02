@@ -31,3 +31,5 @@ jobs:
         run: make fetch
       - name: Run bridge and external consumer checks
         run: make check
+      - name: Build and verify the signed macOS sandbox reader
+        run: ./script/build_and_run.sh --build-only

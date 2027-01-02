@@ -26,10 +26,44 @@ func exerciseBenchmark(_ arguments: [String]) throws {
             fatalError("Invalid fixture page count")
         }
         try benchmarkPages(repository, revision: revision, path: path, count: count)
+    case "history":
+        guard let limit = Int(path), (1...1_000_000).contains(limit) else {
+            fatalError("Invalid fixture history limit")
+        }
+        try benchmarkHistory(repository, revision: revision, limit: limit)
+    case "candidate":
+        precondition(arguments.count == 5)
+        try benchmarkCandidate(repository, revision: revision, path: path, contents: arguments[4])
     default:
         fatalError("Unknown benchmark probe")
     }
     #endif
+}
+
+private func benchmarkHistory(_ repository: String, revision: GitObjectID, limit: Int) throws(GitoxideError) {
+    var next: GitObjectID? = revision
+    for _ in 0..<limit {
+        guard let id = next else { break }
+        let commit = try GitRepository.readCommit(at: repository, id: id)
+        precondition(commit.parents.count <= 1, "The benchmark fixture must be linear")
+        print(id)
+        next = commit.parents.first
+    }
+}
+
+private func benchmarkCandidate(
+    _ repository: String, revision: GitObjectID, path: String, contents: String
+) throws(GitoxideError) {
+    let author = GitCommitIdentity(
+        name: "Fixture Author", email: "author@example.invalid", secondsSinceEpoch: 1_700_000_000, utcOffsetMinutes: 90
+    )
+    let committer = GitCommitIdentity(
+        name: "Fixture Committer", email: "committer@example.invalid", secondsSinceEpoch: 1_700_000_010, utcOffsetMinutes: -150
+    )
+    print(try GitRepository.createCandidate(
+        at: repository, parents: [revision], edits: [.write(path: path, bytes: Array(contents.utf8))],
+        author: author, committer: committer, message: Array("GX06 one-file candidate\n".utf8)
+    ))
 }
 
 private func benchmarkPages(

@@ -15,11 +15,6 @@ case "${1:-}" in
         shift
         ;;
 esac
-if [[ $# -ne 0 && ( $# -ne 2 || $1 != --probe ) ]]; then
-    echo "Usage: $0 [--build-only|--verify|--debug|--logs|--telemetry] [--probe /absolute/fixture.git]" >&2
-    exit 2
-fi
-
 export PATH="$(dirname "$(rustup which --toolchain 1.95.0 cargo)"):$PATH"
 make -C "$root" bridge
 build=(swift build --package-path "$package" --scratch-path "$output/swift" -c release)
@@ -43,6 +38,7 @@ import sys
 expected = {
     "com.apple.security.app-sandbox": True,
     "com.apple.security.files.user-selected.read-only": True,
+    "com.apple.security.files.bookmarks.app-scope": True,
 }
 observed = plistlib.loads(Path(sys.argv[1]).read_bytes())
 if observed != expected:

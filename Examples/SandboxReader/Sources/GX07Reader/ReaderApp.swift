@@ -6,20 +6,55 @@ import SwiftGitoxide
 import SwiftUI
 
 private let log = Logger(subsystem: "io.github.ThorFuchs.SwiftGitoxide.SandboxReader", category: "selection")
+private let bookmarksLog = Logger(subsystem: "io.github.ThorFuchs.SwiftGitoxide.SandboxReader", category: "bookmarks")
+
+private struct ReaderOptions {
+    var probePath: String?
+    var testSession: UUID?
+    var forgetTestBookmark = false
+    private(set) var valid = true
+
+    init(_ arguments: [String]) {
+        var remaining = arguments.dropFirst()
+        while let option = remaining.popFirst() {
+            switch option {
+            case "--probe":
+                guard let path = remaining.popFirst(), path.hasPrefix("/") else {
+                    valid = false
+                    return
+                }
+                probePath = path
+            case "--bookmark-test":
+                guard let value = remaining.popFirst(), let session = UUID(uuidString: value) else {
+                    valid = false
+                    return
+                }
+                testSession = session
+            case "--forget-test-bookmark": forgetTestBookmark = true
+            default: break
+            }
+        }
+        if forgetTestBookmark && testSession == nil { valid = false }
+    }
+
+    func report(_ event: String) {
+        let session = testSession?.uuidString ?? "local"
+        bookmarksLog.notice("Bookmark \(session, privacy: .public): \(event, privacy: .public)")
+    }
+
+    func fixtureLabel(for path: String) -> String {
+        if testSession == nil { return "" }
+        return path == probePath ? " at probe path" : " at another path"
+    }
+}
 
 @main
 struct ReaderApp: App {
     var body: some Scene {
-        WindowGroup("Gitoxide Sandbox Reader") {
-            ReaderView(probePath: probePath)
+        Window("Gitoxide Sandbox Reader", id: "reader") {
+            ReaderView(options: ReaderOptions(CommandLine.arguments))
         }
         .windowResizability(.contentSize)
-    }
-
-    private var probePath: String? {
-        let arguments = CommandLine.arguments
-        guard arguments.count == 3, arguments[1] == "--probe" else { return nil }
-        return arguments[2]
     }
 }
 
@@ -30,15 +65,51 @@ private struct RepositoryRead: Sendable {
     let hasMore: Bool
 }
 
-private func inspectRepository(at path: String) -> Result<RepositoryRead, GitoxideError> {
-    do {
-        let tip = try GitRepository.mainTip(at: path)
-        let commit = try GitRepository.readCommit(at: path, id: tip)
-        let page = try GitRepository.readTree(at: path, revision: tip, limit: 8)
-        return .success(RepositoryRead(tip: tip, tree: commit.tree, entries: page.entries, hasMore: page.next != nil))
-    } catch {
-        return .failure(error)
+private func inspectRepository(at url: URL, identity: RepositoryIdentity) throws -> RepositoryRead {
+    let path = repositoryPath(url)
+    let tip = try GitRepository.mainTip(at: path)
+    let commit = try GitRepository.readCommit(at: path, id: tip)
+    let page = try GitRepository.readTree(at: path, revision: tip, limit: 8)
+    guard try RepositoryIdentity.read(url) == identity else { throw BookmarkFailure.repositoryReplaced }
+    return RepositoryRead(tip: tip, tree: commit.tree, entries: page.entries, hasMore: page.next != nil)
+}
+
+private struct RestoredRead: Sendable {
+    let reading: RepositoryRead
+    let path: String
+    let moved: Bool
+}
+
+private func restore(_ bookmark: RememberedRepository, from store: BookmarkStore) throws -> RestoredRead {
+    let (url, stale) = try bookmark.resolve()
+    guard url.startAccessingSecurityScopedResource() else { throw BookmarkFailure.scopeDenied }
+    defer { url.stopAccessingSecurityScopedResource() }
+    guard try RepositoryIdentity.read(url) == bookmark.identity else { throw BookmarkFailure.repositoryReplaced }
+    let reading = try inspectRepository(at: url, identity: bookmark.identity)
+    let path = repositoryPath(url)
+    let moved = path != bookmark.path
+    let updated = stale || moved ? try RememberedRepository(url: url, identity: bookmark.identity) : nil
+    try store.finishRestore(bookmark, updated: updated)
+    return RestoredRead(reading: reading, path: path, moved: moved)
+}
+
+private func remember(_ url: URL, in store: BookmarkStore, diagnose: Bool) throws -> RepositoryRead {
+    // AppKit already started the scope when returning this URL from the panel.
+    defer { url.stopAccessingSecurityScopedResource() }
+    if diagnose { logLegacyTraversal(at: repositoryPath(url)) }
+    let identity = try RepositoryIdentity.read(url)
+    let reading = try inspectRepository(at: url, identity: identity)
+    let bookmark = try RememberedRepository(url: url, identity: identity)
+    guard try RepositoryIdentity.read(url) == identity else { throw BookmarkFailure.repositoryReplaced }
+    try store.save(bookmark)
+    return reading
+}
+
+private func failureMessage(_ error: any Error) -> String {
+    if let failure = error as? BookmarkFailure {
+        return failure.message
     }
+    return "Read failed: \(error)"
 }
 
 // Exercise the previous path-opening flags on the explicitly named synthetic probe only.
@@ -78,23 +149,31 @@ private struct ReaderView: View {
         case idle
         case reading
         case read(RepositoryRead)
-        case failed(GitoxideError)
+        case failed(String)
     }
 
-    let probePath: String?
+    let options: ReaderOptions
     @State private var selection = Selection.idle
     @State private var probeResult: String?
-    @State private var busy = false
+    @State private var hasBookmark = false
+    @State private var busy = true
+
+    private var store: BookmarkStore { BookmarkStore(testSession: options.testSession) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Button("Choose Bare Repository…", action: chooseRepository)
-                .keyboardShortcut(.defaultAction)
-                .disabled(busy)
+            HStack {
+                Button("Choose and Remember Repository…", action: chooseRepository)
+                    .keyboardShortcut(.defaultAction)
+                if hasBookmark {
+                    Button("Forget Repository") { Task { await forget() } }
+                }
+            }
+            .disabled(busy)
 
             switch selection {
             case .idle:
-                Text("Choose the bare repository folder to read its main branch.")
+                Text("Choose a bare repository to remember it for read access.")
                     .foregroundStyle(.secondary)
             case .reading:
                 ProgressView("Reading repository…")
@@ -116,12 +195,12 @@ private struct ReaderView: View {
                     }
                 }
                 .textSelection(.enabled)
-            case .failed(let error):
-                Text("Read failed: \(String(describing: error))")
+            case .failed(let message):
+                Text(message)
                     .foregroundStyle(.red)
             }
 
-            if let probePath {
+            if let probePath = options.probePath {
                 Divider()
                 Button("Check Without Selection") {
                     checkUnselected(probePath)
@@ -135,19 +214,17 @@ private struct ReaderView: View {
         }
         .frame(width: 460, alignment: .leading)
         .padding(24)
-        .task {
-            if let probePath { checkUnselected(probePath) }
-        }
+        .task { await onLaunch() }
     }
 
     private func checkUnselected(_ path: String) {
         do {
             _ = try GitRepository.mainTip(at: path)
             probeResult = "Path probe: read succeeded"
-            log.notice("Path probe succeeded")
+            options.report("unscoped probe succeeded")
         } catch {
             probeResult = "Path probe: \(error)"
-            log.notice("Path probe failed: \(String(describing: error), privacy: .public)")
+            options.report("unscoped probe: \(error)")
         }
     }
 
@@ -157,37 +234,82 @@ private struct ReaderView: View {
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
         panel.resolvesAliases = false
-        panel.prompt = "Read"
-        if let probePath {
+        panel.prompt = "Remember"
+        if let probePath = options.probePath {
             panel.directoryURL = URL(fileURLWithPath: probePath).deletingLastPathComponent()
         }
         guard panel.runModal() == .OK, let selected = panel.url else { return }
 
+        let store = self.store
+        let path = repositoryPath(selected)
+        let diagnose = options.probePath == path
         busy = true
         selection = .reading
-        // A directory URL can carry a trailing slash as a directory marker.
-        // Strip just that marker and leave path components for the bridge to validate.
-        let urlPath = selected.path(percentEncoded: false)
-        let path = urlPath.count > 1 && urlPath.hasSuffix("/") ? String(urlPath.dropLast()) : urlPath
-        let diagnose = probePath == path
         Task {
-            // The open panel starts access for the returned URL. Keep it until the read finishes.
-            defer {
-                selected.stopAccessingSecurityScopedResource()
-                busy = false
-            }
-            let result = await Task.detached {
-                if diagnose { logLegacyTraversal(at: path) }
-                return inspectRepository(at: path)
-            }.value
-            switch result {
-            case .success(let reading):
+            defer { busy = false }
+            do {
+                let reading = try await Task.detached {
+                    try remember(selected, in: store, diagnose: diagnose)
+                }.value
+                hasBookmark = true
                 selection = .read(reading)
-                log.notice("Selected repository read succeeded")
-            case .failure(let error):
-                selection = .failed(error)
-                log.notice("Selected repository read failed: \(String(describing: error), privacy: .public)")
+                options.report("saved\(options.fixtureLabel(for: path))")
+            } catch {
+                showFailure(error, operation: "selection")
             }
         }
+    }
+
+    private func onLaunch() async {
+        guard options.valid else {
+            selection = .failed("Invalid test options. Launch with an absolute probe path and a valid test UUID.")
+            return
+        }
+        if let probePath = options.probePath { checkUnselected(probePath) }
+        if options.forgetTestBookmark {
+            await forget()
+            if let probePath = options.probePath { checkUnselected(probePath) }
+            return
+        }
+        defer { busy = false }
+        let store = self.store
+        do {
+            guard let bookmark = try await Task.detached(operation: store.load).value else {
+                options.report("no remembered repository")
+                return
+            }
+            hasBookmark = true
+            selection = .reading
+            let result = try await Task.detached { try restore(bookmark, from: store) }.value
+            selection = .read(result.reading)
+            let event = result.moved ? "restored moved repository" : "restored repository"
+            options.report(event + options.fixtureLabel(for: result.path))
+        } catch {
+            hasBookmark = true
+            showFailure(error, operation: "restore")
+        }
+    }
+
+    private func forget() async {
+        busy = true
+        defer { busy = false }
+        let store = self.store
+        do {
+            try await Task.detached(operation: store.forget).value
+            hasBookmark = false
+            selection = .idle
+            options.report("forgot repository")
+        } catch {
+            showFailure(error, operation: "forget")
+        }
+    }
+
+    private func showFailure(_ error: any Error, operation: String) {
+        selection = .failed(failureMessage(error))
+        // Foundation error descriptions may contain a private path.
+        let label = (error as? BookmarkFailure).map { String(describing: $0) }
+            ?? (error as? GitoxideError).map { String(describing: $0) }
+            ?? "unknown"
+        options.report("\(operation) rejected: \(label)")
     }
 }

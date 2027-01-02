@@ -15,6 +15,7 @@ from object_cases import commit_data, tree_data
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--parent", type=Path, default=Path(".build/gx07-fixtures"))
+    parser.add_argument("--replacement", action="store_true", help="generate a different valid repository for replacement tests")
     args = parser.parse_args()
     args.parent.mkdir(parents=True, exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix="selection-", dir=args.parent)).resolve()
@@ -23,8 +24,10 @@ def main():
         (repo / relative).mkdir(parents=True)
     (repo / "config").write_bytes(b"[core]\n\trepositoryformatversion = 0\n\tbare = true\n")
     (repo / "HEAD").write_bytes(b"ref: refs/heads/main\n")
-    blob = write_object(repo, "blob", b"GX07 sandbox fixture\n")
-    tree = write_object(repo, "tree", tree_data([(b"100644", b"proof.txt", blob)]))
+    name = b"replacement.txt" if args.replacement else b"proof.txt"
+    contents = b"GX07 replacement fixture\n" if args.replacement else b"GX07 sandbox fixture\n"
+    blob = write_object(repo, "blob", contents)
+    tree = write_object(repo, "tree", tree_data([(b"100644", name, blob)]))
     commit = write_object(repo, "commit", commit_data(tree, [], b"GX07 selected bare repository\n"))
     (repo / "refs/heads/main").write_text(commit + "\n")
     print(repo)

@@ -39,6 +39,7 @@ The Swift target owns public value types and typed errors. A versioned C interfa
 Read the [bridge blueprint](Documentation/Bridge.md), [contributor instructions](AGENTS.md) and [first session brief](Documentation/Start.md).
 
 Run the [GX06 repository benchmarks](Documentation/GX06.md) to measure validated reads, history traversal and conditional writes on repeatable synthetic fixtures.
+Run the [GX07 sandbox reader](Documentation/GX07.md) to exercise read-only access to a bare repository selected in macOS.
 
 ## Qualification plan
 

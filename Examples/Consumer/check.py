@@ -10,13 +10,10 @@ import sys
 import tempfile
 
 from benchmark import smoke as run_benchmark_smoke
-from generated_git import inventory, write_object
+from generated_git import BARE_CONFIG as CONFIG, inventory, make_bare_repository, write_object
 from object_cases import run as run_object_cases
 from parity_cases import run as run_parity_cases
 from reference_cases import run as run_reference_cases
-
-
-CONFIG = b"[core]\n\trepositoryformatversion = 0\n\tbare = true\n"
 
 
 def run(executable, root):
@@ -34,18 +31,7 @@ def run(executable, root):
             raise AssertionError(f"Expected {expected!r}, got {result.stdout!r} and {result.stderr!r}")
 
     def fixture(name, *, loose=None, packed=None, config=CONFIG):
-        repo = root / name
-        (repo / "objects" / "info").mkdir(parents=True)
-        (repo / "objects" / "pack").mkdir()
-        (repo / "refs" / "heads").mkdir(parents=True)
-        # HEAD deliberately names another branch. The operation must read main.
-        (repo / "HEAD").write_bytes(b"ref: refs/heads/other\n")
-        (repo / "config").write_bytes(config)
-        if loose is not None:
-            (repo / "refs" / "heads" / "main").write_bytes(loose)
-        if packed is not None:
-            (repo / "packed-refs").write_bytes(packed)
-        return repo
+        return make_bare_repository(root / name, loose=loose, packed=packed, config=config)
 
     repository = fixture("loose résumé.git")
     blob = write_object(repository, "blob", b"GX01 generated fixture\n")
@@ -57,6 +43,7 @@ def run(executable, root):
     (repository / "refs" / "heads" / "main").write_text(commit + "\n")
 
     oid = commit.encode()
+    search_only = fixture("search-only-parent/selected.git", loose=oid + b"\n")
     packed = b"# pack-refs with: peeled fully-peeled sorted \n" + oid + b" refs/heads/main\n"
     packed_repo = fixture("packed.git", packed=packed)
     (packed_repo / "refs" / "heads").rmdir()
@@ -155,6 +142,16 @@ def run(executable, root):
             check([(repository, "error accessDenied")])
         finally:
             entry.chmod(mode)
+        if sys.platform == "darwin":
+            parent = search_only.parent
+            mode = parent.stat().st_mode
+            try:
+                parent.chmod(0o111)
+                check([(search_only, f"tip {commit}")])
+                parent.chmod(0)
+                check([(search_only, "error accessDenied")])
+            finally:
+                parent.chmod(mode)
     if inventory(root) != before:
         raise AssertionError("Consumer changed a fixture file, its mode or the directory inventory")
 

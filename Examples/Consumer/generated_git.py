@@ -7,6 +7,23 @@ import stat
 import zlib
 
 
+BARE_CONFIG = b"[core]\n\trepositoryformatversion = 0\n\tbare = true\n"
+
+
+def make_bare_repository(repo, *, loose=None, packed=None, config=BARE_CONFIG):
+    (repo / "objects" / "info").mkdir(parents=True)
+    (repo / "objects" / "pack").mkdir()
+    (repo / "refs" / "heads").mkdir(parents=True)
+    # Tests must read main directly, even though HEAD names another branch.
+    (repo / "HEAD").write_bytes(b"ref: refs/heads/other\n")
+    (repo / "config").write_bytes(config)
+    if loose is not None:
+        (repo / "refs" / "heads" / "main").write_bytes(loose)
+    if packed is not None:
+        (repo / "packed-refs").write_bytes(packed)
+    return repo
+
+
 def raw_object(kind, body):
     return f"{kind} {len(body)}\0".encode() + body
 

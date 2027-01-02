@@ -102,9 +102,16 @@ pub(crate) fn open(path: &[u8]) -> Result<BareRepository, Failure> {
 
     // Keep path resolution descriptor-relative. Gitoxide gets bounded bytes
     // from these descriptors, so it cannot reopen an attacker-replaced path.
-    let mut root = openat(CWD, "/", directory_flags(), Mode::empty())?;
-    for component in components {
-        root = directory(&root, component)?.ok_or(Failure::RepositoryNotFound)?;
+    let mut root = openat(CWD, "/", ancestor_flags(), Mode::empty())?;
+    let mut components = components.peekable();
+    while let Some(component) = components.next() {
+        let flags = if components.peek().is_some() {
+            ancestor_flags()
+        } else {
+            directory_flags()
+        };
+        root = open_directory(&root, OsStr::new(component), flags)?
+            .ok_or(Failure::RepositoryNotFound)?;
     }
     for marker in [
         ".git",
@@ -283,13 +290,16 @@ pub(crate) fn directory(
     dir: &OwnedFd,
     name: impl AsRef<OsStr>,
 ) -> Result<Option<OwnedFd>, Failure> {
-    let name = name.as_ref();
+    open_directory(dir, name.as_ref(), directory_flags())
+}
+
+fn open_directory(dir: &OwnedFd, name: &OsStr, flags: OFlags) -> Result<Option<OwnedFd>, Failure> {
     let Some(stat) = entry(dir, name)? else {
         return Ok(None);
     };
     match FileType::from_raw_mode(stat.st_mode) {
         FileType::Directory => {
-            let fd = openat(dir, name, directory_flags(), Mode::empty())?;
+            let fd = openat(dir, name, flags, Mode::empty())?;
             require_same_entry(&stat, &fstat(&fd)?)?;
             Ok(Some(fd))
         }
@@ -300,6 +310,17 @@ pub(crate) fn directory(
 
 fn directory_flags() -> OFlags {
     OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC
+}
+
+#[cfg(target_os = "macos")]
+fn ancestor_flags() -> OFlags {
+    // Darwin checks search permission without requesting directory contents.
+    OFlags::from_bits_retain(libc::O_SEARCH as u32) | OFlags::NOFOLLOW | OFlags::CLOEXEC
+}
+
+#[cfg(not(target_os = "macos"))]
+fn ancestor_flags() -> OFlags {
+    directory_flags()
 }
 
 fn regular_entry(dir: &OwnedFd, name: &str) -> Result<Option<Stat>, Failure> {

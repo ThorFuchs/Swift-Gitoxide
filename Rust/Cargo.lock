@@ -1176,6 +1176,7 @@ name = "swift-gitoxide-bridge"
 version = "0.1.0"
 dependencies = [
  "gix",
+ "libc",
  "rustix",
  "tempfile",
 ]

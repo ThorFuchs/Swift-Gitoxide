@@ -57,6 +57,7 @@ def run(executable, root):
     (repository / "refs" / "heads" / "main").write_text(commit + "\n")
 
     oid = commit.encode()
+    search_only = fixture("search-only-parent/selected.git", loose=oid + b"\n")
     packed = b"# pack-refs with: peeled fully-peeled sorted \n" + oid + b" refs/heads/main\n"
     packed_repo = fixture("packed.git", packed=packed)
     (packed_repo / "refs" / "heads").rmdir()
@@ -155,6 +156,16 @@ def run(executable, root):
             check([(repository, "error accessDenied")])
         finally:
             entry.chmod(mode)
+        if sys.platform == "darwin":
+            parent = search_only.parent
+            mode = parent.stat().st_mode
+            try:
+                parent.chmod(0o111)
+                check([(search_only, f"tip {commit}")])
+                parent.chmod(0)
+                check([(search_only, "error accessDenied")])
+            finally:
+                parent.chmod(mode)
     if inventory(root) != before:
         raise AssertionError("Consumer changed a fixture file, its mode or the directory inventory")
 

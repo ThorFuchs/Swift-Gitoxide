@@ -25,6 +25,14 @@ On 2027-01-01, the all-target and Apple Silicon graphs had 103 and 87 active reg
 
 Most packages offer MIT and Apache-2.0. The inventory selects MIT where available, retains the Unicode-3.0 terms for the crates that require them, and keeps the declared Zlib or Apache-2.0 license where that is the recorded choice. GX04 must collect the applicable license texts, copyright notices and source provenance from the pinned source for each final archive, including notices for vendored data such as the Jiff time-zone data when present. This inventory is a review of the source inputs.
 
+GX07 references the existing `libc 0.2.192` directly on macOS for Darwin's
+`O_SEARCH` constant, with default features disabled on that dependency edge.
+The locked package versions, checksums and resolved features matched the
+previous graph on macOS arm64, macOS x86_64 and Linux GNU arm64. The existing
+libc notices and build script remain covered by the inventory. RustSec reported
+zero vulnerabilities or warnings against the revised lockfile with the same
+database snapshot below.
+
 ## Advisory evidence
 
 On 2027-01-01, `cargo-audit 0.23.0` scanned the full lockfile against [RustSec advisory-db revision 34fdd88](https://github.com/RustSec/advisory-db/tree/34fdd88ab2b0b18f5b04ff9b38e8c6100351d9ee) and exited successfully with zero reported vulnerabilities or warnings. The upstream advisory list was also checked for the gix and transitive crate versions. Re-run the scan on dependency changes. [Gitoxide security advisories](https://github.com/GitoxideLabs/gitoxide/security/advisories).

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import AppKit
+import Darwin
 import OSLog
 import SwiftGitoxide
 import SwiftUI
@@ -38,6 +39,38 @@ private func inspectRepository(at path: String) -> Result<RepositoryRead, Gitoxi
     } catch {
         return .failure(error)
     }
+}
+
+// Exercise the previous path-opening flags on the explicitly named synthetic probe only.
+// The result is diagnostic and never grants access or decides whether the repository is read.
+private func logLegacyTraversal(at path: String) {
+    let components = path.dropFirst().split(separator: "/", omittingEmptySubsequences: false)
+    guard path.hasPrefix("/"), !components.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." })
+    else { return }
+
+    let flags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+    var descriptor = open("/", flags)
+    guard descriptor >= 0 else {
+        log.notice("Previous traversal: root read-open failed (errno \(errno))")
+        return
+    }
+    defer { close(descriptor) }
+    for (index, component) in components.enumerated() {
+        let name = String(component)
+        var attributes = stat()
+        guard fstatat(descriptor, name, &attributes, AT_SYMLINK_NOFOLLOW) == 0 else {
+            log.notice("Previous traversal: metadata failed at component \(index + 1) (errno \(errno))")
+            return
+        }
+        let next = openat(descriptor, name, flags)
+        guard next >= 0 else {
+            log.notice("Previous traversal: read-open failed at component \(index + 1) (errno \(errno))")
+            return
+        }
+        close(descriptor)
+        descriptor = next
+    }
+    log.notice("Previous traversal: all directory read-opens succeeded")
 }
 
 private struct ReaderView: View {
@@ -136,13 +169,18 @@ private struct ReaderView: View {
         // Strip just that marker and leave path components for the bridge to validate.
         let urlPath = selected.path(percentEncoded: false)
         let path = urlPath.count > 1 && urlPath.hasSuffix("/") ? String(urlPath.dropLast()) : urlPath
+        let diagnose = probePath == path
         Task {
             // The open panel starts access for the returned URL. Keep it until the read finishes.
             defer {
                 selected.stopAccessingSecurityScopedResource()
                 busy = false
             }
-            switch await Task.detached(operation: { inspectRepository(at: path) }).value {
+            let result = await Task.detached {
+                if diagnose { logLegacyTraversal(at: path) }
+                return inspectRepository(at: path)
+            }.value
+            switch result {
             case .success(let reading):
                 selection = .read(reading)
                 log.notice("Selected repository read succeeded")

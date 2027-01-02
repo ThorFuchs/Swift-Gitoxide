@@ -14,6 +14,9 @@ crate-type = ["staticlib"]
 gix = { version = "=0.91.0", default-features = false, features = ["sha1"] }
 rustix = { version = "=1.1.7", default-features = false, features = ["fs", "process", "std"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = { version = "=0.2.192", default-features = false }
+
 [dev-dependencies]
 tempfile = { version = "=3.27.0", default-features = false, features = ["getrandom"] }
 

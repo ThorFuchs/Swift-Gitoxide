@@ -18,6 +18,7 @@ const PACKED_REFS_LIMIT: usize = 1024 * 1024;
 const PATH_COMPONENT_LIMIT: usize = 128;
 
 #[repr(i32)]
+#[derive(Debug)]
 pub(crate) enum Failure {
     InvalidPath = 1,
     RepositoryNotFound = 3,
@@ -33,6 +34,19 @@ pub(crate) enum Failure {
     EnvironmentOverride = 13,
     Io = 14,
     UnsupportedRepositoryFormat = 15,
+    InvalidTreePath = 16,
+    ObjectNotFound = 17,
+    CorruptObject = 18,
+    PathNotFound = 19,
+    UnexpectedObjectType = 20,
+    UnsupportedTreeMode = 21,
+    InvalidCandidate = 22,
+    InvalidTreePage = 23,
+    Cancelled = 24,
+    InvalidReferenceName = 25,
+    ReferenceBusy = 26,
+    ReferenceConflict = 27,
+    ReferenceOutcomeUnknown = 28,
 }
 
 impl From<Errno> for Failure {
@@ -47,6 +61,31 @@ impl From<Errno> for Failure {
 }
 
 pub(crate) fn main_tip(path: &[u8]) -> Result<[u8; 20], Failure> {
+    let BareRepository { root, refs, .. } = open(path)?;
+    let packed = regular_entry(&root, "packed-refs")?;
+    if let Some(heads) = directory(&refs, "heads")?
+        && let Some(data) = read_file(&heads, "main", LOOSE_REF_LIMIT)?
+    {
+        return match loose_target(MAIN, &data)? {
+            Target::Object(id) => sha1_bytes(id),
+            Target::Symbolic(_) => Err(Failure::SymbolicReference),
+        };
+    }
+
+    read_regular(&root, "packed-refs", packed, PACKED_REFS_LIMIT)?
+        .as_deref()
+        .ok_or(Failure::ReferenceNotFound)
+        .and_then(packed_main)
+}
+
+pub(crate) struct BareRepository {
+    pub(crate) root: OwnedFd,
+    pub(crate) refs: OwnedFd,
+    pub(crate) objects: OwnedFd,
+    pub(crate) pack: Option<OwnedFd>,
+}
+
+pub(crate) fn open(path: &[u8]) -> Result<BareRepository, Failure> {
     let path = std::str::from_utf8(path).map_err(|_| Failure::InvalidPath)?;
     let path = path.strip_prefix('/').ok_or(Failure::InvalidPath)?;
     let components = path.split('/');
@@ -83,25 +122,17 @@ pub(crate) fn main_tip(path: &[u8]) -> Result<[u8; 20], Failure> {
         reject_entry(&info, "alternates")?;
         reject_entry(&info, "http-alternates")?;
     }
-    directory(&objects, "pack")?;
+    let pack = directory(&objects, "pack")?;
 
     let head = read_file(&root, "HEAD", LOOSE_REF_LIMIT)?.ok_or(Failure::NotBare)?;
     loose_target("HEAD", &head)?;
     let refs = directory(&root, "refs")?.ok_or(Failure::NotBare)?;
-    let packed = regular_entry(&root, "packed-refs")?;
-    if let Some(heads) = directory(&refs, "heads")?
-        && let Some(data) = read_file(&heads, "main", LOOSE_REF_LIMIT)?
-    {
-        return match loose_target(MAIN, &data)? {
-            Target::Object(id) => sha1_bytes(id),
-            Target::Symbolic(_) => Err(Failure::SymbolicReference),
-        };
-    }
-
-    read_regular(&root, "packed-refs", packed, PACKED_REFS_LIMIT)?
-        .as_deref()
-        .ok_or(Failure::ReferenceNotFound)
-        .and_then(packed_main)
+    Ok(BareRepository {
+        root,
+        refs,
+        objects,
+        pack,
+    })
 }
 
 fn reject_environment_overrides() -> Result<(), Failure> {
@@ -190,7 +221,7 @@ fn validate_config(bytes: &[u8]) -> Result<(), Failure> {
     }
 }
 
-fn loose_target(name: &str, data: &[u8]) -> Result<Target, Failure> {
+pub(crate) fn loose_target(name: &str, data: &[u8]) -> Result<Target, Failure> {
     let line = data
         .strip_suffix(b"\r\n")
         .or_else(|| data.strip_suffix(b"\n"))
@@ -233,7 +264,7 @@ fn sha1_bytes(id: ObjectId) -> Result<[u8; 20], Failure> {
         .map_err(|_| Failure::UnsupportedObjectFormat)
 }
 
-fn entry(dir: &OwnedFd, name: &OsStr) -> Result<Option<Stat>, Failure> {
+pub(crate) fn entry(dir: &OwnedFd, name: &OsStr) -> Result<Option<Stat>, Failure> {
     match statat(dir, name, AtFlags::SYMLINK_NOFOLLOW) {
         Ok(stat) => Ok(Some(stat)),
         Err(Errno::NOENT) => Ok(None),
@@ -248,7 +279,10 @@ fn reject_entry(dir: &OwnedFd, name: &str) -> Result<(), Failure> {
     Ok(())
 }
 
-fn directory(dir: &OwnedFd, name: impl AsRef<OsStr>) -> Result<Option<OwnedFd>, Failure> {
+pub(crate) fn directory(
+    dir: &OwnedFd,
+    name: impl AsRef<OsStr>,
+) -> Result<Option<OwnedFd>, Failure> {
     let name = name.as_ref();
     let Some(stat) = entry(dir, name)? else {
         return Ok(None);
@@ -290,7 +324,11 @@ fn require_same_entry(expected: &Stat, opened: &Stat) -> Result<(), Failure> {
     Ok(())
 }
 
-fn read_file(dir: &OwnedFd, name: &str, limit: usize) -> Result<Option<Vec<u8>>, Failure> {
+pub(crate) fn read_file(
+    dir: &OwnedFd,
+    name: &str,
+    limit: usize,
+) -> Result<Option<Vec<u8>>, Failure> {
     read_regular(dir, name, regular_entry(dir, name)?, limit)
 }
 
@@ -316,13 +354,23 @@ fn read_regular(
     File::from(fd)
         .take((limit + 1) as u64)
         .read_to_end(&mut bytes)
-        .map_err(|error| {
-            error
-                .raw_os_error()
-                .map_or(Failure::Io, |code| Errno::from_raw_os_error(code).into())
-        })?;
+        .map_err(io_failure)?;
     if bytes.len() > limit {
         return Err(Failure::ResourceLimit);
     }
     Ok(Some(bytes))
+}
+
+pub(crate) fn io_failure(error: std::io::Error) -> Failure {
+    error
+        .raw_os_error()
+        .map_or(Failure::Io, |code| Errno::from_raw_os_error(code).into())
+}
+
+pub(crate) fn require_owned_directory(fd: &OwnedFd) -> Result<(), Failure> {
+    let stat = fstat(fd)?;
+    if stat.st_uid != rustix::process::geteuid().as_raw() || stat.st_mode & 0o022 != 0 {
+        return Err(Failure::AccessDenied);
+    }
+    Ok(())
 }

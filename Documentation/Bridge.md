@@ -22,6 +22,14 @@ Every future function that can panic needs an unwind boundary and a documented e
 
 Rust walks the exact absolute directory one component at a time with descriptor-relative opens and no symlink following. It checks repository layout and feeds bounded file contents to the Gitoxide config and reference parsers. The config parser uses its no-include entry point. The reference parser reads the named record directly, with loose storage taking precedence over packed storage. Filesystem resolution stays in the bridge, so Gitoxide's path-based repository open, object database and replacement machinery are outside this call. No repository handle or borrowed buffer crosses a Swift suspension. See the [qualified profile and GX02 handoff](GX01.md).
 
+## GX02 object operations
+
+`SGX_FEATURE_LOCAL_OBJECTS` adds object and candidate calls under ABI v1. A call opens the same validated bare layout and keeps its object directory and optional pack directory descriptors until it returns. Gitoxide decodes bounded buffers from those descriptors and serializes candidate trees and commits. An explicit release function frees each Rust-owned response after Swift copies it. Cancellation is checked between bounded work units with a synchronous callback. The [GX02 profile](GX02.md) specifies limits, layout and publication boundaries.
+
+## GX03 reference publication
+
+`SGX_FEATURE_CONDITIONAL_REFERENCES` adds direct ref observation and single-branch conditional publication under ABI v1. The write path holds the Git-compatible packed and loose ref locks during the comparison, validates the target commit, and atomically installs one loose ref. It preserves the previous ID on success, duplicate creation and stale bases. The [GX03 profile](GX03.md) specifies ownership requirements, cancellation, durability and lost acknowledgement handling.
+
 ## Git contract to qualify
 
 1. Open a validated bare directory explicitly and limit the configuration sources. Validate roots, alternate object stores, replacement refs, links and related repositories before accepting them. Disable external programs and implicit discovery. No global process configuration changes.
@@ -29,12 +37,18 @@ Rust walks the exact absolute directory one component at a time with descriptor-
 3. Build the tree and candidate commit without publishing a ref. Supply identity and time explicitly. The protected update advances a single existing direct ref from an exact expected object ID.
 4. Distinguish a missing ref, stale value, busy lock, duplicate creation and an unknown write outcome. Reconcile ambiguous outcomes under the caller's authority. A group of files or an external database does not share the atomicity of a single ref update.
 
-The pinned gix-ref 0.70.0 `MustNotExist` transaction accepts an identical existing target and records that previous target. The GX01 Rust test exercises both the identical-target and differing-target cases in a synthetic bare repository. GX03 must classify any observed previous value as `alreadyExists` for strict create-only behavior. Resolve the decision within the transaction using the value observed under lock. A preflight lookup alone introduces a race. Re-test this behavior for each pin. [Transaction preparation](https://github.com/GitoxideLabs/gitoxide/blob/541b4db0a59644b617a8b706b83af23e0b17f7f3/gix-ref/src/store/file/transaction/prepare.rs#L115-L169), [previous value](https://github.com/GitoxideLabs/gitoxide/blob/541b4db0a59644b617a8b706b83af23e0b17f7f3/gix-ref/src/transaction/mod.rs#L90-L110).
+The pinned gix-ref 0.70.0 `MustNotExist` transaction accepts an identical existing target and records that previous target. The GX01 Rust test exercises the identical-target and differing-target cases in a synthetic bare repository. GX03 uses Gitoxide ref parsing and the `MustExistAndMatch` expectation with its own descriptor-relative lock transaction. It rejects every observed direct ID for strict create-only semantics. A preflight lookup alone introduces a race. Re-test upstream behavior for each pin. [Transaction preparation](https://github.com/GitoxideLabs/gitoxide/blob/541b4db0a59644b617a8b706b83af23e0b17f7f3/gix-ref/src/store/file/transaction/prepare.rs#L115-L169), [previous value](https://github.com/GitoxideLabs/gitoxide/blob/541b4db0a59644b617a8b706b83af23e0b17f7f3/gix-ref/src/transaction/mod.rs#L90-L110).
 
 ## Repeatable packaging
 
 Use [Swift-Typst](https://github.com/ThorFuchs/Swift-Typst) as the example for separating platform bundles and [Swift-VectorKit](https://github.com/ThorFuchs/Swift-VectorKit) for Apple symbol isolation. Keep each project's artifact and ABI identifiers distinct.
 
-The bootstrap script builds one host slice, records the toolchain and hashes the lockfile, manifest, sources, headers and archive. Its local artifact bundle is replaceable. It is not a distributable multi-target package. GX04 requires per-target provenance, a clean consumer without Rust, platform and symbol inspection, third-party notices and checksums for the final archives. Qualify iOS and Linux independently. Repository I/O requires its own platform tests.
+The bootstrap script builds one host slice for source development. The [GX04
+distribution guide](GX04.md) records the separate candidate builder and clean SwiftPM
+consumer. Apple candidates prelink each slice with an export list derived from the
+C header. The bundle records per-target provenance, third-party notices and checksums.
+The runtime qualification is per platform.
 
-A later release manifest should resolve immutable verified binary assets by default. Keep a documented explicit local build path for contributors. Run the external consumer against both local and packaged variants before updating any release pin.
+A later release manifest should resolve immutable verified binary assets by default.
+Keep the explicit local build path for contributors and run the external consumer
+against both paths before updating the release pins.

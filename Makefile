@@ -16,7 +16,7 @@ swift-test: bridge
 
 consumer: bridge
 	swift build $(SWIFTPM_FLAGS) --package-path Examples/Consumer -c release --product GitoxideConsumer
-	python3 Examples/Consumer/check.py "$$(swift build $(SWIFTPM_FLAGS) --package-path Examples/Consumer -c release --show-bin-path)/GitoxideConsumer"
+	python3 -B Examples/Consumer/check.py "$$(swift build $(SWIFTPM_FLAGS) --package-path Examples/Consumer -c release --show-bin-path)/GitoxideConsumer"
 
 check: test
 	cd Rust && cargo fmt --check && cargo clippy --locked --offline --all-targets -- -D warnings

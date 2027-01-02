@@ -8,6 +8,8 @@ private let name = "0123456789abcdef0123456789abcdef01234567"
 @Test func bridgeVersion() {
     #expect(sgx_abi_version() == SGX_ABI_VERSION)
     #expect(sgx_bridge_features_v1() & SGX_FEATURE_BARE_MAIN_TIP != 0)
+    #expect(sgx_bridge_features_v1() & SGX_FEATURE_LOCAL_OBJECTS != 0)
+    #expect(sgx_bridge_features_v1() & SGX_FEATURE_CONDITIONAL_REFERENCES != 0)
 }
 
 @Test func objectNameRoundTrip() throws {

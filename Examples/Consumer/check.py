@@ -2,41 +2,20 @@
 # SPDX-License-Identifier: Apache-2.0
 """Exercise the release consumer against disposable, independently generated Git data."""
 
-import hashlib
 import os
 from pathlib import Path
 import shutil
-import stat
 import subprocess
 import sys
 import tempfile
-import zlib
+
+from generated_git import inventory, write_object
+from object_cases import run as run_object_cases
+from parity_cases import run as run_parity_cases
+from reference_cases import run as run_reference_cases
 
 
 CONFIG = b"[core]\n\trepositoryformatversion = 0\n\tbare = true\n"
-
-
-def write_object(repo, kind, body):
-    raw = f"{kind} {len(body)}\0".encode() + body
-    oid = hashlib.sha1(raw).hexdigest()
-    path = repo / "objects" / oid[:2] / oid[2:]
-    path.parent.mkdir(exist_ok=True)
-    path.write_bytes(zlib.compress(raw))
-    return oid
-
-
-def inventory(root):
-    entries = {}
-    for path in root.rglob("*"):
-        mode = path.lstat().st_mode
-        if stat.S_ISLNK(mode):
-            data = os.readlink(path)
-        elif stat.S_ISREG(mode):
-            data = hashlib.sha256(path.read_bytes()).hexdigest()
-        else:
-            data = None
-        entries[path.relative_to(root)] = (mode, data)
-    return entries
 
 
 def run(executable, root):
@@ -196,6 +175,9 @@ def run(executable, root):
         raise AssertionError(f"Git reported object kind {kind!r}, expected 'commit'")
     print(f"SwiftGitoxide release consumer passed ({len(case_list)} fixture cases, "
           f"{len(environment_cases)} environment overrides, Git oracle and unchanged inventory)")
+    run_object_cases(executable, env, git, git_env, fixture)
+    run_reference_cases(executable, env, git, git_env, fixture)
+    run_parity_cases(executable, env, git, git_env, fixture)
 
 
 if __name__ == "__main__":

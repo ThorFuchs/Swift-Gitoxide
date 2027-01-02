@@ -8,6 +8,8 @@ GX01 pins `gix = 0.91.0` and `rustix = 1.1.7`, with exact transitive registry ch
 
 `gix-protocol` pulls in `gix-transport` and `gix-command` through upstream dependencies. The resolved transport has an empty `default` feature and no blocking, async or HTTP client feature. The read operation uses config parsing and reference parsing on bytes. It exposes no protocol, command, credential or filter path. The default worktree, filter and network features of gix remain disabled. The lockfile also retains optional or target-specific packages beyond the host build.
 
+GX02 keeps the same registry versions, checksums and gix features. It adds `rustix/process` for `geteuid()` to qualify the directories used for immutable object writes. Comparing the selected Apple Silicon and all-target feature graphs adds `process` to Rustix and `prctl` to the existing `linux-raw-sys` package on its applicable targets. This feature change adds no package, build script, native library or license obligation. The reviewed Rustix source implements the Apple ownership query through the platform effective-user-ID call. RustSec was re-run against the resulting lockfile with no findings.
+
 ## Inventory and build scripts
 
 [GX01 Cargo inventory](Documentation/GX01-dependencies.tsv) records all 122 registry packages in the lockfile. It gives each package's declared license, the choice for future notices, notice locations, resolved feature names, and whether it appears in the Apple Silicon host graph. A blank feature cell means Cargo reported no active named features. Inactive lockfile entries still appear in the advisory scan. Use the same toolchain as `make check` to inspect the graph.
@@ -30,3 +32,8 @@ On 2027-01-01, `cargo-audit 0.23.0` scanned the full lockfile against [RustSec a
 ```sh
 cargo audit --file Rust/Cargo.lock
 ```
+
+The [GX04 candidate builder](Documentation/GX04.md) copies the reviewed notice files
+for the active target graphs into each archive, along with Rust's standard-library
+copyright and license files. Each candidate also includes its per-target dependency
+inventory and an advisory report for the full lockfile.

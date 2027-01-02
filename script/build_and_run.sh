@@ -15,8 +15,16 @@ case "${1:-}" in
         shift
         ;;
 esac
-export PATH="$(dirname "$(rustup which --toolchain 1.95.0 cargo)"):$PATH"
-make -C "$root" bridge
+if [[ "${1:-}" == --prebuilt-bridge ]]; then
+    shift
+    if [[ ! -f "$root/Artifacts/CGitoxideBridge.artifactbundle/info.json" ]]; then
+        echo 'Extract the verified CGitoxideBridge artifact bundle before using --prebuilt-bridge.' >&2
+        exit 2
+    fi
+else
+    export PATH="$(dirname "$(rustup which --toolchain 1.95.0 cargo)"):$PATH"
+    make -C "$root" bridge
+fi
 build=(swift build --package-path "$package" --scratch-path "$output/swift" -c release)
 "${build[@]}" --product "$product"
 binary="$("${build[@]}" --show-bin-path)/$product"
